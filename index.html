@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minimal Calculator — Single Page</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#0b1220; --btn:#1f2937; --accent:#6366f1; --muted:#94a3b8; --text:#e6eef8;
+      --shadow: 0 8px 30px rgba(2,6,23,0.6);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;color:var(--text);background:linear-gradient(180deg,#04102a 0%, #071428 100%);display:flex;align-items:center;justify-content:center}
+
+    .calc-card{width:360px;max-width:96vw;background:linear-gradient(180deg,var(--panel),#071029);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+    .display{background:rgba(255,255,255,0.03);padding:14px;border-radius:10px;min-height:76px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:6px}
+    .small{font-size:13px;color:var(--muted)}
+    .big{font-size:28px;font-weight:600;word-break:break-all}
+
+    .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+    .btn{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:10px;padding:14px;font-size:18px;text-align:center;cursor:pointer;user-select:none;border:1px solid rgba(255,255,255,0.03)}
+    .btn:active{transform:translateY(2px)}
+    .btn.op{background:linear-gradient(180deg,var(--accent),#4f46e5);color:white;font-weight:600}
+    .btn.ac{background:linear-gradient(180deg,#ef4444,#dc2626);color:white;font-weight:600}
+    .btn.zero{grid-column:span 2}
+
+    .controls{display:flex;gap:8px;justify-content:space-between;margin-top:12px;color:var(--muted);font-size:13px}
+    .kbd-hint{font-size:12px;color:var(--muted)}
+
+    @media (min-width:720px){.calc-card{width:420px}}
+  </style>
+</head>
+<body>
+  <div class="calc-card" role="application" aria-label="Calculator">
+    <div class="display" id="display">
+      <div class="small" id="history">&nbsp;</div>
+      <div class="big" id="output">0</div>
+    </div>
+
+    <div class="pad" role="group" aria-label="Calculator buttons">
+      <div class="btn ac" data-action="clear">AC</div>
+      <div class="btn" data-action="neg">+/-</div>
+      <div class="btn" data-action="percent">%</div>
+      <div class="btn op" data-action="/">÷</div>
+
+      <div class="btn" data-value="7">7</div>
+      <div class="btn" data-value="8">8</div>
+      <div class="btn" data-value="9">9</div>
+      <div class="btn op" data-action="*">×</div>
+
+      <div class="btn" data-value="4">4</div>
+      <div class="btn" data-value="5">5</div>
+      <div class="btn" data-value="6">6</div>
+      <div class="btn op" data-action="-">−</div>
+
+      <div class="btn" data-value="1">1</div>
+      <div class="btn" data-value="2">2</div>
+      <div class="btn" data-value="3">3</div>
+      <div class="btn op" data-action="+">+</div>
+
+      <div class="btn zero" data-value="0">0</div>
+      <div class="btn" data-value=".">.</div>
+      <div class="btn op" data-action="=">=</div>
+    </div>
+
+    <div class="controls">
+      <div class="kbd-hint">Keys: 0-9 . + - * / Enter Backspace</div>
+      <div class="kbd-hint">Precision: 12 digits</div>
+    </div>
+  </div>
+
+<script>
+// Minimal calculator logic
+const outputEl = document.getElementById('output');
+const historyEl = document.getElementById('history');
+let current = '0';
+let previous = null;
+let op = null;
+let justEvaluated = false;
+
+function updateDisplay(){
+  outputEl.textContent = current;
+  historyEl.textContent = previous ? (previous + ' ' + (op || '')) : '\u00A0';
+}
+
+function inputDigit(d){
+  if(justEvaluated){ current = d === '.' ? '0.' : d; justEvaluated = false; return; }
+  if(current.length >= 12) return;
+  if(current === '0' && d !== '.') current = d;
+  else if(d === '.' && current.includes('.')) return;
+  else current += d;
+}
+
+function clearAll(){ current = '0'; previous = null; op = null; justEvaluated = false; }
+
+function toggleNeg(){ if(current === '0') return; current = current.startsWith('-') ? current.slice(1) : '-' + current; }
+
+function applyPercent(){ current = (parseFloat(current) / 100).toString(); }
+
+function chooseOp(action){
+  if(action === '=') return evaluate();
+  if(previous !== null && !justEvaluated){ evaluate(); }
+  previous = current;
+  op = action;
+  current = '0';
+}
+
+function evaluate(){
+  if(op === null || previous === null) return;
+  const a = parseFloat(previous);
+  const b = parseFloat(current);
+  let res = 0;
+  if(op === '+') res = a + b;
+  else if(op === '-') res = a - b;
+  else if(op === '*') res = a * b;
+  else if(op === '/'){
+    if(b === 0){ current = 'Error'; previous = null; op = null; justEvaluated = true; return; }
+    res = a / b;
+  }
+  // limit precision
+  res = Math.round((res + Number.EPSILON) * 1e12) / 1e12;
+  current = String(res);
+  previous = null;
+  op = null;
+  justEvaluated = true;
+}
+
+// button handling
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('click', ()=>{
+    const v = btn.getAttribute('data-value');
+    const a = btn.getAttribute('data-action');
+    if(v !== null) { inputDigit(v); updateDisplay(); return; }
+    if(a === 'clear') { clearAll(); updateDisplay(); return; }
+    if(a === 'neg') { toggleNeg(); updateDisplay(); return; }
+    if(a === 'percent') { applyPercent(); updateDisplay(); return; }
+    if(['+','-','*','/','='].includes(a)) { chooseOp(a); updateDisplay(); return; }
+  });
+});
+
+// keyboard support
+window.addEventListener('keydown', (e)=>{
+  if(e.key >= '0' && e.key <= '9') { inputDigit(e.key); updateDisplay(); e.preventDefault(); }
+  else if(e.key === '.') { inputDigit('.'); updateDisplay(); e.preventDefault(); }
+  else if(['+','-','*','/'].includes(e.key)) { chooseOp(e.key); updateDisplay(); e.preventDefault(); }
+  else if(e.key === 'Enter' || e.key === '=') { chooseOp('='); updateDisplay(); e.preventDefault(); }
+  else if(e.key === 'Backspace') { if(justEvaluated){ clearAll(); } else { current = current.length>1 ? current.slice(0,-1) : '0'; } updateDisplay(); e.preventDefault(); }
+  else if(e.key === 'Escape') { clearAll(); updateDisplay(); }
+});
+
+// init
+updateDisplay();
+</script>
+</body>
+</html>
